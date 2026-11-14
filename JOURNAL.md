@@ -26,3 +26,13 @@ Attempt #1 (Defold desktop) lives in `../dual-n-back/JOURNAL.md`, frozen 2026-11
 - GitHub repo description now reads "dual n-back — ink-on-paper dual n-back trainer. web: https://dual-n-back-app.vercel.app"; homepage field set to the same URL. Owner asked for exactly this.
 - Verification at this entry: `npx vitest run` 26/26 green (also ran in the pre-push hook at `5ab1ff0`); `npx @expo/agent-cli typecheck` clean; web export + Vercel build READY; public alias 200 with matching bundle hash.
 - Not verified at this entry: an actual push-triggered (git-integration) deployment — connection is established but not yet exercised end-to-end; this entry's own push is the first candidate. iOS / Expo Go still unverified (out of scope of this ask). The SSO gate on non-canonical URLs is the platform default, left untouched.
+
+## 2026-11-14 — Push-triggered (git-integration) production deploy is BLOCKED — not fixed at this entry
+
+- Evidence: after the previous entry, `vercel ls dual-n-back-app` shows a deployment created by the push of that entry's commit (`dual-n-back-g8m3p2xv7`, target production, created 20:48 by git integration). `vercel inspect --format json` → `readyState: BLOCKED`; build `bld_rln1284l5` READY but empty output; `vercel logs` → "No logs found". No build ran. The CLI-deployed production deployment (`iifv9rjp4`, same tree) is Ready and public — CLI deploy works; git auto-deploy does not.
+- Root cause (best supported explanation, not a verified dashboard fact): the GitHub repo and all pushes are under **stussysenik**, while the Vercel scope/project is **senik** and the Vercel login is **mxzou** — Vercel created the deployment but withheld the build. Which exact protection blocks it (unverified commit author vs. repo authorization on the senik scope) cannot be read from the CLI (`inspect` reports BLOCKED with no reason; `logs` empty).
+- Not bypassed. Flipping any `ssoProtection`/fork-protection field on the project without the owner's decision is out of bounds. Two candidate fixes, both owner's call:
+  1. Unblock on the Vercel side — authorize this repo / allow the commit author to deploy to production in the project settings (fast; keeps the repo at stussysenik/dual-n-back-app).
+  2. Recreate or transfer the repo to the GitHub identity the Vercel scope already trusts (slower; changes ownership — not done without explicit yes).
+- Working production path at this entry remains `vercel deploy --prod` from this repo (this is how `iifv9rjp4` was built and how the public alias serves). The canonical alias https://dual-n-back-app.vercel.app → HTTP 200, title `dual n-back`.
+- Journal-gate note: this entry exists because the deploy failed — the failure is part of the record, not a hurdle to step over in silence.
