@@ -1,17 +1,19 @@
 // session — fixation(500ms) → stimulus(500ms: grid cell + spoken letter) → response(2000ms).
-// 5 warmup + 20 scored; presses count only inside the response window.
-// a = audio match, l = visual match; Esc or the quiet abort button abandons the block (no save).
+// Warmup/scored counts come from settings (default 5 + 20); presses count only inside the window.
+// Desktop: a = audio match, l = visual match; Esc or the quiet abort button abandons the block (no save).
+// Mobile (≤ 480): the two cues are full-width tap rows; no keyboard hints.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Platform, Pressable, StyleSheet, Text, View, useWindowDimensions,
 } from 'react-native';
 import { FONTS, TYPE, type Tokens } from '../theme/tokens';
-import { Column, Header, Hairline, GUTTER } from '../components/primitives';
+import { Column, Header, Hairline, QuietButton, GUTTER } from '../components/primitives';
 import {
-  newSession, scoreTrial, trialAt, WARMUP, TRIALS,
+  newSession, scoreTrial, trialAt,
   type Mode, type SessionState,
 } from '../core/protocol';
 import { playLetter } from '../audio/letters';
+import type { SoundPrefs } from '../state/storage';
 
 type Phase = 'fixation' | 'stimulus' | 'response' | 'feedback';
 const FIXATION_MS = 500;
@@ -22,20 +24,25 @@ const FEEDBACK_MS = 450;
 interface PerTrial { audio: boolean; visual: boolean }
 
 export function SessionScreen({
-  tokens, mode, level, onAbort, onDone,
+  tokens, mode, level, sound, length, onAbort, onDone, onOpenSettings,
 }: {
   tokens: Tokens;
   mode: Mode;
   level: number;
+  sound: SoundPrefs;
+  length: { warmup: number; scored: number };
   onAbort: () => void;
   onDone: (session: SessionState) => void;
+  onOpenSettings: () => void;
 }) {
   const { width } = useWindowDimensions();
+  const narrow = width <= 480;
   const sessionRef = useRef<SessionState | null>(null);
   if (sessionRef.current === null) {
-    sessionRef.current = newSession(mode, level);
+    sessionRef.current = newSession(mode, level, undefined, { warmup: length.warmup, scored: length.scored });
   }
   const session = sessionRef.current;
+  const { total, warmup, scored } = session.gen;
 
   const [index, setIndex] = useState(0);
   const [phase, setPhase] = useState<Phase>('fixation');
@@ -52,7 +59,7 @@ export function SessionScreen({
     setPressed((prev) => ({ ...prev, [which]: true }));
   }, []);
 
-  // keyboard: a/l only (App handles space/esc/b/1/2/3)
+  // keyboard: a/l only (App handles space/esc/b/1/2/3/s)
   useEffect(() => {
     if (Platform.OS !== 'web') return;
     const onKey = (e: KeyboardEvent) => {
@@ -65,7 +72,7 @@ export function SessionScreen({
 
   // phase engine
   useEffect(() => {
-    if (index >= TRIALS) {
+    if (index >= total) {
       onDone(session);
       return;
     }
@@ -74,7 +81,7 @@ export function SessionScreen({
       timer = setTimeout(() => setPhase('stimulus'), FIXATION_MS);
     } else if (phase === 'stimulus') {
       const t = trialAt(session.gen, index);
-      if (mode !== 'visual') playLetter(t.audio);
+      if (mode !== 'visual') playLetter(t.audio, sound);
       timer = setTimeout(() => setPhase('response'), STIMULUS_MS);
     } else if (phase === 'response') {
       timer = setTimeout(() => {
@@ -94,11 +101,11 @@ export function SessionScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, index]);
 
-  const trial = trialAt(session.gen, Math.min(index, TRIALS - 1));
+  const trial = trialAt(session.gen, Math.min(index, total - 1));
   const activeCell = phase === 'stimulus' && mode !== 'audio' ? trial.visual : null;
   const cell = Math.min(96, (Math.min(width, 560) - GUTTER * 2 - 16) / 3);
-  const scoreCount = index >= WARMUP ? index - WARMUP + 1 : 0;
-  const headerRight = index < WARMUP ? 'warmup — not scored' : `trial ${Math.min(scoreCount, 20)}/20`;
+  const scoreCount = index >= warmup ? index - warmup + 1 : 0;
+  const headerRight = index < warmup ? 'warmup — not scored' : `trial ${Math.min(scoreCount, scored)}/${scored}`;
 
   const grid = useMemo(() => {
     const cells = [];
@@ -127,17 +134,45 @@ export function SessionScreen({
     if (which === 'audio' && mode === 'visual') return null;
     const keyLabel = which === 'audio' ? 'a' : 'l';
     const isPressed = pressed[which];
+    if (narrow) {
+      // full-width tap row per mock mobile frames: label left, `tap`/`tapped` right; pressed fills inverse
+      return (
+        <Pressable
+          key={which}
+          accessibilityRole="button"
+          accessibilityLabel={`${which} match`}
+          accessibilityState={{ selected: isPressed }}
+          onPress={() => recordPress(which)}
+          style={[
+            styles.tapRow,
+            { borderColor: tokens.hairlineStrong, backgroundColor: isPressed ? tokens.inverse : 'transparent' },
+          ]}
+        >
+          <Text style={[styles.tapRowText, { color: isPressed ? tokens.onInverse : tokens.text }]}>
+            {`${which} match`}
+          </Text>
+          <Text style={[styles.tapRowState, { color: isPressed ? tokens.onInverse : tokens.textMuted }]}>
+            {isPressed ? 'tapped' : 'tap'}
+          </Text>
+        </Pressable>
+      );
+    }
     return (
       <Pressable
+        key={which}
         accessibilityRole="button"
         accessibilityLabel={`${which} match`}
+        accessibilityState={{ selected: isPressed }}
         onPress={() => recordPress(which)}
-        style={[styles.cue, pressed && isPressed && { opacity: 0.55 }]}
+        style={[
+          styles.cue,
+          isPressed && { backgroundColor: tokens.inverse, borderColor: tokens.inverse, borderRadius: 2 },
+        ]}
       >
-        <View style={[styles.keyBox, { borderColor: tokens.hairlineStrong }]}>
-          <Text style={[styles.key, { color: tokens.text }]}>{keyLabel}</Text>
+        <View style={[styles.keyBox, { borderColor: isPressed ? tokens.onInverse : tokens.hairlineStrong }]}>
+          <Text style={[styles.key, { color: isPressed ? tokens.onInverse : tokens.text }]}>{keyLabel}</Text>
         </View>
-        <Text style={[styles.cueWhat, { color: tokens.text }]}>{which}</Text>
+        <Text style={[styles.cueWhat, { color: isPressed ? tokens.onInverse : tokens.text }]}>{which}</Text>
       </Pressable>
     );
   };
@@ -160,7 +195,18 @@ export function SessionScreen({
   return (
     <View style={[styles.root, { backgroundColor: tokens.canvas }]}>
       <Column>
-        <Header tokens={tokens} left={`n-back · level ${level}`} right={headerRight} />
+        <Header
+          tokens={tokens}
+          left={`n-back · level ${level}`}
+          right={
+            <View style={styles.headerRight}>
+              <Text style={[styles.headerRightText, { color: tokens.textMuted, fontVariant: ['tabular-nums'] }]}>
+                {headerRight}
+              </Text>
+              <QuietButton tokens={tokens} label="settings" onPress={onOpenSettings} />
+            </View>
+          }
+        />
         {/* fixation + grid */}
         <View style={styles.gridWrap}>
           <View style={{ height: 56, justifyContent: 'center' }}>
@@ -171,7 +217,7 @@ export function SessionScreen({
           <View style={styles.grid}>{grid}</View>
         </View>
         {/* cues */}
-        <View style={styles.cues}>
+        <View style={narrow ? styles.cuesColumn : styles.cues}>
           {cueRow('audio')}
           {cueRow('visual')}
         </View>
@@ -210,7 +256,20 @@ const styles = StyleSheet.create({
     gap: 72,
     paddingTop: 26,
   },
-  cue: { flexDirection: 'row', alignItems: 'center', gap: 12, height: 60, paddingHorizontal: 8 },
+  cuesColumn: {
+    flexDirection: 'column',
+    gap: 12,
+    paddingTop: 24,
+  },
+  cue: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    height: 60,
+    paddingHorizontal: 12,
+    borderWidth: 1,
+    borderColor: 'transparent',
+  },
   keyBox: {
     width: 28,
     height: 28,
@@ -221,6 +280,17 @@ const styles = StyleSheet.create({
   },
   key: { fontSize: TYPE.label, fontFamily: FONTS.semiBold },
   cueWhat: { fontSize: TYPE.body, fontFamily: FONTS.regular },
+  tapRow: {
+    height: 56,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    borderWidth: 1,
+    borderRadius: 2,
+  },
+  tapRowText: { fontSize: TYPE.body, fontFamily: FONTS.regular },
+  tapRowState: { fontSize: TYPE.micro, fontFamily: FONTS.medium, letterSpacing: 1.1 },
   feedbackRow: {
     height: 64,
     flexDirection: 'row',
@@ -229,4 +299,6 @@ const styles = StyleSheet.create({
   },
   feedbackMark: { fontSize: TYPE.label, fontFamily: FONTS.regular, fontVariant: ['tabular-nums'] },
   abort: { height: 44, justifyContent: 'center', paddingHorizontal: 4 },
+  headerRight: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  headerRightText: { fontSize: TYPE.label, fontFamily: FONTS.regular },
 });

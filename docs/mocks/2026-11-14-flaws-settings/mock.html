@@ -1,0 +1,596 @@
+<!doctype html>
+<!-- dual n-back — flaws & settings mock, 2026-11-14 · throwaway · not imported by production · undo = delete this folder -->
+<!-- proposed changes vs the 2026-11-14-screens mock: settings screen (new) · progress trend on home · appearance moved into settings · session pressed-state filled (was de-emphasised) · mobile frames · protocol changes (rounds, warmup off) flagged in design.md -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dual n-back — flaws &amp; settings mock</title>
+<style>
+@font-face { font-family: Inter; font-weight: 400; src: url("../../assets/Inter-Regular.ttf") format("truetype"); }
+@font-face { font-family: Inter; font-weight: 500; src: url("../../assets/Inter-Medium.ttf") format("truetype"); }
+@font-face { font-family: Inter; font-weight: 600; src: url("../../assets/Inter-SemiBold.ttf") format("truetype"); }
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: #e9e9e9; font-family: Inter, "Helvetica Neue", sans-serif; padding: 32px; }
+.page { display: flex; flex-direction: column; gap: 36px; }
+.row { display: flex; gap: 36px; align-items: flex-start; }
+.cell figcaption { font-size: 11px; letter-spacing: .12em; color: #555; margin: 0 0 8px 2px; text-transform: lowercase; }
+
+.frame {
+  width: 960px; height: 640px; position: relative; overflow: hidden;
+  background: var(--canvas); color: var(--text);
+  font-feature-settings: "tnum" 1;
+}
+.frame.mobile { width: 390px; height: 844px; }
+.frame.light { --canvas:#fcfcfc; --surface:#f4f4f4; --text:#1c1c1c; --muted:#6e6e6e; --hairline:#e1e1e1; --hairline-strong:#c9c9c9; --inverse:#1c1c1c; --on-inverse:#fcfcfc; }
+.frame.dark  { --canvas:#000000; --surface:#101010; --text:#f2f2f2; --muted:#8a8a8a; --hairline:#1f1f1f; --hairline-strong:#2b2b2b; --inverse:#f2f2f2; --on-inverse:#000000; }
+
+.header {
+  height: 52px; display: flex; align-items: center; justify-content: space-between;
+  padding: 0 200px; border-bottom: 1px solid var(--hairline);
+  font-size: 11px; letter-spacing: .12em; color: var(--muted);
+}
+.mobile .header { padding: 0 20px; }
+.header .l { font-size: 13px; letter-spacing: 0; color: var(--text); }
+.quiet { background: none; border: 0; font-family: Inter; font-size: 13px; color: var(--text); display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 4px; }
+.quiet .kbd { color: var(--muted); }
+.rule { height: 1px; background: var(--hairline); margin: 0 200px; }
+.mobile .rule { margin: 0 20px; }
+
+.num { font-size: 56px; font-weight: 600; letter-spacing: -2.8px; line-height: 1; font-variant-numeric: tabular-nums; }
+.mobile .num { font-size: 40px; letter-spacing: -1.6px; }
+.micro { font-size: 11px; letter-spacing: .12em; color: var(--muted); }
+.label { font-size: 13px; color: var(--muted); }
+
+/* home */
+.stats { display: flex; padding: 24px 200px 0; }
+.mobile .stats { padding: 24px 20px 0; }
+.stat { flex: 1; }
+.stat .label { margin-top: 10px; font-size: 11px; letter-spacing: .08em; }
+.home-rule-1 { margin-top: 24px; }
+
+.trend { padding: 16px 200px 0; }
+.mobile .trend { padding: 14px 20px 0; }
+.trend-head { display: flex; align-items: baseline; justify-content: space-between; }
+.trend-head .micro { letter-spacing: .1em; }
+.trend-head .delta { font-size: 13px; font-variant-numeric: tabular-nums; color: var(--text); }
+.trend-head .delta em { font-style: normal; color: var(--muted); }
+.bars { position: relative; height: 72px; display: flex; align-items: flex-end; gap: 10px; margin-top: 12px; border-bottom: 1px solid var(--hairline-strong); padding-bottom: 0; }
+.bar { flex: 1; background: var(--text); border-radius: 1px 1px 0 0; }
+.bar.low { background: var(--hairline-strong); }
+.baseline { position: absolute; left: 0; right: 0; bottom: 28px; border-top: 1px dashed var(--hairline-strong); }
+.baseline-tag { position: absolute; right: 0; bottom: 40px; font-size: 9px; letter-spacing: .08em; color: var(--muted); background: var(--canvas); padding-left: 4px; }
+.trend-foot { margin-top: 8px; font-size: 11px; color: var(--muted); line-height: 1.5; }
+.trend-ends { display: flex; justify-content: space-between; font-size: 9px; letter-spacing: .1em; color: var(--muted); margin-top: 6px; }
+
+.controls { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 16px 200px 0; }
+.mobile .controls { padding: 16px 20px 0; }
+.control-group { display: flex; align-items: center; gap: 14px; }
+.control-label { width: 88px; font-size: 13px; color: var(--muted); }
+.mobile .control-label { width: 64px; }
+.seg { display: flex; border: 1px solid var(--hairline-strong); border-radius: 2px; overflow: hidden; }
+.seg button {
+  height: 44px; min-width: 96px; padding: 0 20px; border: 0; border-left: 1px solid var(--hairline-strong);
+  background: transparent; color: var(--text); font-family: Inter; font-size: 13px;
+}
+.mobile .seg button { min-width: 0; padding: 0 16px; flex: 1; }
+.mobile .seg { width: 100%; }
+.seg button:first-child { border-left: 0; }
+.seg button.on { background: var(--inverse); color: var(--on-inverse); font-weight: 500; }
+.start-row { padding: 16px 200px 0; }
+.mobile .start-row { padding: 18px 20px 0; }
+.btn-outline {
+  height: 44px; padding: 0 22px; display: inline-flex; align-items: center; gap: 12px;
+  background: transparent; border: 1px solid var(--hairline-strong); border-radius: 2px;
+  color: var(--text); font-family: Inter; font-size: 15px;
+}
+.mobile .btn-outline { width: 100%; justify-content: center; }
+.btn-outline .kbd { color: var(--muted); }
+.last-label { padding: 16px 200px 0; font-size: 11px; letter-spacing: .1em; color: var(--muted); }
+.mobile .last-label { padding: 14px 20px 0; }
+.hist { margin: 8px 200px 0; }
+.mobile .hist { margin: 8px 20px 0; }
+.hist-row {
+  display: grid; grid-template-columns: 104px 48px 1fr 72px; align-items: center;
+  height: 40px; border-top: 1px solid var(--hairline);
+  font-size: 13px; font-variant-numeric: tabular-nums;
+}
+.hist-head {
+  display: grid; grid-template-columns: 104px 48px 1fr 72px; align-items: center; height: 32px;
+  font-size: 9px; letter-spacing: .12em; color: var(--muted); border-top: 1px solid var(--hairline);
+}
+.hist-head .acc { text-align: right; }
+.mobile .hist-head { grid-template-columns: 88px 48px 1fr 48px; }
+.hist-row .acc { text-align: right; }
+.mobile .hist-row { grid-template-columns: 88px 48px 1fr 48px; font-size: 12px; }
+
+/* session */
+.grid-wrap { padding: 16px 200px 0; display: flex; flex-direction: column; align-items: center; }
+.mobile .grid-wrap { padding: 12px 20px 0; }
+.grid { display: grid; grid-template-columns: repeat(3, 96px); gap: 8px; }
+.mobile .grid { grid-template-columns: repeat(3, 84px); }
+.cellbox { width: 96px; height: 96px; border: 1px solid var(--hairline-strong); border-radius: 2px; }
+.mobile .cellbox { width: 84px; height: 84px; }
+.cellbox.on { background: var(--text); }
+.fixation { height: 48px; display: flex; align-items: center; justify-content: center; font-size: 22px; color: var(--muted); }
+.mobile .fixation { height: 40px; }
+.cues { display: flex; gap: 72px; align-items: center; padding: 4px 200px 0; }
+.cue { display: flex; align-items: center; gap: 12px; height: 60px; padding: 0 4px; background: none; border: 0; font-family: Inter; color: var(--text); }
+.cue .key {
+  width: 28px; height: 28px; border: 1px solid var(--hairline-strong); border-radius: 2px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 13px; font-weight: 600;
+}
+.cue .what { font-size: 15px; }
+.cue.pressed .key { background: var(--inverse); color: var(--on-inverse); border-color: var(--inverse); font-weight: 600; }
+.cue.pressed .what { font-weight: 500; }
+.touch-cues { display: flex; flex-direction: column; gap: 8px; padding: 24px 20px 0; }
+.touch-cue { height: 56px; border: 1px solid var(--hairline-strong); border-radius: 2px; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; font-size: 15px; color: var(--text); background: transparent; }
+.touch-cue.pressed { background: var(--inverse); color: var(--on-inverse); border-color: var(--inverse); }
+.touch-cue .tag { font-size: 11px; letter-spacing: .1em; color: var(--muted); }
+.touch-cue.pressed .tag { color: var(--on-inverse); opacity: .72; }
+.feedback { height: 44px; margin: 0 200px; display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-variant-numeric: tabular-nums; }
+.mobile .feedback { margin: 0 20px; }
+.feedback .marks { display: flex; gap: 48px; }
+.feedback .ok { color: var(--text); }
+.feedback .bad { color: var(--muted); }
+.abort { background: none; border: 0; font-family: Inter; font-size: 13px; color: var(--muted); height: 44px; padding: 0 4px; }
+
+/* settings */
+.settings-body { padding: 12px 200px 0; }
+.mobile .settings-body { padding: 8px 20px 0; }
+.section-label { font-size: 11px; letter-spacing: .12em; color: var(--muted); margin: 16px 0 8px; }
+.section-label:first-child { margin-top: 4px; }
+.group { border-top: 1px solid var(--hairline); }
+.srow { display: flex; align-items: center; justify-content: space-between; min-height: 48px; gap: 16px; border-bottom: 1px solid var(--hairline); padding: 4px 0; }
+.srow .k { font-size: 15px; color: var(--text); }
+.srow .sub { display: block; font-size: 11px; color: var(--muted); margin-top: 2px; }
+.srow .val { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.seg-sm { display: flex; border: 1px solid var(--hairline-strong); border-radius: 2px; overflow: hidden; }
+.seg-sm button {
+  height: 36px; min-width: 56px; padding: 0 14px; border: 0; border-left: 1px solid var(--hairline-strong);
+  background: transparent; color: var(--text); font-family: Inter; font-size: 13px;
+}
+.seg-sm button:first-child { border-left: 0; }
+.seg-sm button.on { background: var(--inverse); color: var(--on-inverse); font-weight: 500; }
+.destructive {
+  margin-top: 0; width: 100%; height: 44px; background: transparent;
+  border: 1px solid var(--hairline-strong); border-radius: 2px; color: var(--text);
+  font-family: Inter; font-size: 15px; display: flex; align-items: center; justify-content: center; gap: 10px;
+}
+.destructive .sub { font-size: 11px; color: var(--muted); }
+.about { margin-top: 16px; border-top: 1px solid var(--hairline); }
+.arow { display: flex; align-items: center; justify-content: space-between; min-height: 40px; border-bottom: 1px solid var(--hairline); gap: 16px; }
+.arow .k { font-size: 13px; color: var(--muted); }
+.arow .v { font-size: 13px; color: var(--text); font-variant-numeric: tabular-nums; text-align: right; }
+.footnote {
+  position: absolute; left: 200px; right: 200px; bottom: 16px;
+  border-top: 1px solid var(--hairline); padding-top: 10px;
+  font-size: 11px; color: var(--muted);
+}
+.mobile .footnote { left: 20px; right: 20px; }
+.note { font-size: 11px; color: var(--muted); margin-top: 6px; line-height: 1.5; }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <!-- ───────── home · light / dark ───────── -->
+  <div class="row">
+    <figure class="cell">
+      <figcaption>home · light — trend strip added, appearance moved to settings, header gains settings</figcaption>
+      <div class="frame light">
+        <div class="header"><span class="l">dual n-back</span><span class="quiet">settings · s</span></div>
+
+        <div class="stats">
+          <div class="stat"><div class="num">2</div><div class="label">level</div></div>
+          <div class="stat"><div class="num">12</div><div class="label">best</div></div>
+          <div class="stat"><div class="num">41</div><div class="label">blocks</div></div>
+        </div>
+
+        <div class="rule home-rule-1"></div>
+        <div class="trend">
+          <div class="trend-head">
+            <span class="micro">last 12 blocks · accuracy</span>
+            <span class="delta">84 <em>↑ from 62</em></span>
+          </div>
+          <div class="bars" style="height:56px">
+            <div class="baseline" style="bottom:28px"></div>
+            <div class="baseline-tag" style="bottom:32px">50</div>
+            <div class="bar" style="height:45%"></div>
+            <div class="bar" style="height:42%"></div>
+            <div class="bar" style="height:51%"></div>
+            <div class="bar low" style="height:33%"></div>
+            <div class="bar" style="height:54%"></div>
+            <div class="bar" style="height:57%"></div>
+            <div class="bar" style="height:40%"></div>
+            <div class="bar" style="height:56%"></div>
+            <div class="bar" style="height:59%"></div>
+            <div class="bar" style="height:50%"></div>
+            <div class="bar" style="height:63%"></div>
+            <div class="bar" style="height:60%"></div>
+          </div>
+          <div class="trend-ends"><span>oldest</span><span>newest</span></div>
+          <div class="trend-foot">one bar per block · dashed line 50% — below it, level may drop</div>
+        </div>
+
+        <div class="controls">
+          <div class="control-group">
+            <span class="control-label">mode</span>
+            <div class="seg"><button class="on">dual</button><button>visual</button><button>audio</button></div>
+          </div>
+        </div>
+
+        <div class="start-row"><span class="btn-outline">start<span class="kbd">· space</span></span></div>
+
+        <div class="last-label">last blocks</div>
+        <div class="hist">
+          <div class="hist-head"><span>date</span><span>mode</span><span>level</span><span class="acc">acc</span></div>
+          <div class="hist-row"><span>2026-11-13</span><span>dual</span><span>3 → 4</span><span class="acc">84%</span></div>
+          <div class="hist-row"><span>2026-11-12</span><span>dual</span><span>3 → 3</span><span class="acc">71%</span></div>
+          <div class="hist-row"><span>2026-11-11</span><span>visual</span><span>2 → 2</span><span class="acc">55%</span></div>
+        </div>
+      </div>
+    </figure>
+
+    <figure class="cell">
+      <figcaption>home · dark</figcaption>
+      <div class="frame dark">
+        <div class="header"><span class="l">dual n-back</span><span class="quiet">settings · s</span></div>
+
+        <div class="stats">
+          <div class="stat"><div class="num">2</div><div class="label">level</div></div>
+          <div class="stat"><div class="num">12</div><div class="label">best</div></div>
+          <div class="stat"><div class="num">41</div><div class="label">blocks</div></div>
+        </div>
+
+        <div class="rule home-rule-1"></div>
+        <div class="trend">
+          <div class="trend-head">
+            <span class="micro">last 12 blocks · accuracy</span>
+            <span class="delta">84 <em>↑ from 62</em></span>
+          </div>
+          <div class="bars" style="height:56px">
+            <div class="baseline" style="bottom:28px"></div>
+            <div class="baseline-tag" style="bottom:32px">50</div>
+            <div class="bar" style="height:45%"></div>
+            <div class="bar" style="height:42%"></div>
+            <div class="bar" style="height:51%"></div>
+            <div class="bar low" style="height:33%"></div>
+            <div class="bar" style="height:54%"></div>
+            <div class="bar" style="height:57%"></div>
+            <div class="bar" style="height:40%"></div>
+            <div class="bar" style="height:56%"></div>
+            <div class="bar" style="height:59%"></div>
+            <div class="bar" style="height:50%"></div>
+            <div class="bar" style="height:63%"></div>
+            <div class="bar" style="height:60%"></div>
+          </div>
+          <div class="trend-ends"><span>oldest</span><span>newest</span></div>
+          <div class="trend-foot">one bar per block · dashed line 50% — below it, level may drop</div>
+        </div>
+
+        <div class="controls">
+          <div class="control-group">
+            <span class="control-label">mode</span>
+            <div class="seg"><button class="on">dual</button><button>visual</button><button>audio</button></div>
+          </div>
+        </div>
+
+        <div class="start-row"><span class="btn-outline">start<span class="kbd">· space</span></span></div>
+
+        <div class="last-label">last blocks</div>
+        <div class="hist">
+          <div class="hist-head"><span>date</span><span>mode</span><span>level</span><span class="acc">acc</span></div>
+          <div class="hist-row"><span>2026-11-13</span><span>dual</span><span>3 → 4</span><span class="acc">84%</span></div>
+          <div class="hist-row"><span>2026-11-12</span><span>dual</span><span>3 → 3</span><span class="acc">71%</span></div>
+          <div class="hist-row"><span>2026-11-11</span><span>visual</span><span>2 → 2</span><span class="acc">55%</span></div>
+        </div>
+      </div>
+    </figure>
+  </div>
+
+  <!-- ───────── session · light / dark ───────── -->
+  <div class="row">
+    <figure class="cell">
+      <figcaption>session · light — pressed cue fills inverse (was faded to 55%); response phase, l pressed</figcaption>
+      <div class="frame light">
+        <div class="header"><span class="l">n-back · level 2</span><span style="display:flex;align-items:center;gap:16px"><span>trial 4/20</span><span class="quiet" style="color:var(--muted)">settings</span></span></div>
+
+        <div class="grid-wrap">
+          <div class="fixation"></div>
+          <div class="grid">
+            <div class="cellbox"></div><div class="cellbox"></div><div class="cellbox"></div>
+            <div class="cellbox"></div><div class="cellbox on"></div><div class="cellbox"></div>
+            <div class="cellbox"></div><div class="cellbox"></div><div class="cellbox"></div>
+          </div>
+        </div>
+
+        <div class="cues">
+          <button class="cue"><span class="key">a</span><span class="what">audio</span></button>
+          <button class="cue pressed"><span class="key">l</span><span class="what">visual</span></button>
+        </div>
+
+        <div class="rule" style="margin-top:14px"></div>
+        <div class="feedback">
+          <div class="marks"><span class="ok">audio ✓</span><span class="bad">visual ×</span></div>
+          <button class="abort">abort</button>
+        </div>
+      </div>
+    </figure>
+
+    <figure class="cell">
+      <figcaption>session · dark</figcaption>
+      <div class="frame dark">
+        <div class="header"><span class="l">n-back · level 2</span><span style="display:flex;align-items:center;gap:16px"><span>trial 4/20</span><span class="quiet" style="color:var(--muted)">settings</span></span></div>
+
+        <div class="grid-wrap">
+          <div class="fixation"></div>
+          <div class="grid">
+            <div class="cellbox"></div><div class="cellbox"></div><div class="cellbox"></div>
+            <div class="cellbox"></div><div class="cellbox on"></div><div class="cellbox"></div>
+            <div class="cellbox"></div><div class="cellbox"></div><div class="cellbox"></div>
+          </div>
+        </div>
+
+        <div class="cues">
+          <button class="cue"><span class="key">a</span><span class="what">audio</span></button>
+          <button class="cue pressed"><span class="key">l</span><span class="what">visual</span></button>
+        </div>
+
+        <div class="rule" style="margin-top:14px"></div>
+        <div class="feedback">
+          <div class="marks"><span class="ok">audio ✓</span><span class="bad">visual ×</span></div>
+          <button class="abort">abort</button>
+        </div>
+      </div>
+    </figure>
+  </div>
+
+  <!-- ───────── settings · light / dark (new) ───────── -->
+  <div class="row">
+    <figure class="cell">
+      <figcaption>settings · light — new screen · rounds + warmup off change the protocol (owner sign-off) · reset is two-step</figcaption>
+      <div class="frame light">
+        <div class="header"><span class="l">settings</span><span class="quiet">done · esc</span></div>
+
+        <div class="settings-body">
+          <div class="section-label">practice</div>
+          <div class="group">
+            <div class="srow">
+              <span><span class="k">rounds</span><span class="sub">scored trials per block · default 20</span></span>
+              <div class="seg-sm"><button>10</button><button class="on">20</button><button>30</button></div>
+            </div>
+            <div class="srow">
+              <span><span class="k">warmup</span><span class="sub">unscored trials first · default 5</span></span>
+              <div class="seg-sm"><button>off</button><button class="on">5</button></div>
+            </div>
+          </div>
+
+          <div class="section-label">experience</div>
+          <div class="group">
+            <div class="srow">
+              <span><span class="k">appearance</span><span class="sub">auto follows the system setting</span></span>
+              <div class="seg-sm"><button>light</button><button>dark</button><button class="on">auto</button></div>
+            </div>
+            <div class="srow">
+              <span><span class="k">sound</span><span class="sub">spoken letters each trial</span></span>
+              <div class="seg-sm"><button class="on">on</button><button>off</button></div>
+            </div>
+          </div>
+
+          <div class="section-label">history</div>
+          <div class="group">
+            <div class="srow">
+              <span><span class="k">blocks recorded</span></span>
+              <span class="val">41</span>
+            </div>
+            <div class="srow" style="border-bottom:0">
+              <span><span class="k">reset progress</span><span class="sub">clears level, best and history · tap again to confirm</span></span>
+              <button class="seg-sm" style="border-color:var(--hairline-strong)"><span style="display:inline-flex;align-items:center;height:36px;padding:0 14px;font-size:13px">reset</span></button>
+            </div>
+          </div>
+          <div class="section-label">about</div>
+          <div class="group" style="border-top:0">
+            <div class="arow"><span class="k">version</span><span class="v">1.0.0</span></div>
+            <div class="arow"><span class="k">protocol</span><span class="v">jaeggi et al. · adaptive dual n-back</span></div>
+            <div class="arow" style="border-bottom:0"><span class="k">stored</span><span class="v">this device only</span></div>
+          </div>
+        </div>
+
+        <p class="note" style="position:absolute; bottom:16px; left:200px; right:200px; border-top:1px solid var(--hairline); padding-top:10px;">changes save immediately · esc returns</p>
+      </div>
+    </figure>
+
+    <figure class="cell">
+      <figcaption>settings · dark</figcaption>
+      <div class="frame dark">
+        <div class="header"><span class="l">settings</span><span class="quiet">done · esc</span></div>
+
+        <div class="settings-body">
+          <div class="section-label">practice</div>
+          <div class="group">
+            <div class="srow">
+              <span><span class="k">rounds</span><span class="sub">scored trials per block · default 20</span></span>
+              <div class="seg-sm"><button>10</button><button class="on">20</button><button>30</button></div>
+            </div>
+            <div class="srow">
+              <span><span class="k">warmup</span><span class="sub">unscored trials first · default 5</span></span>
+              <div class="seg-sm"><button>off</button><button class="on">5</button></div>
+            </div>
+          </div>
+
+          <div class="section-label">experience</div>
+          <div class="group">
+            <div class="srow">
+              <span><span class="k">appearance</span><span class="sub">auto follows the system setting</span></span>
+              <div class="seg-sm"><button>light</button><button>dark</button><button class="on">auto</button></div>
+            </div>
+            <div class="srow">
+              <span><span class="k">sound</span><span class="sub">spoken letters each trial</span></span>
+              <div class="seg-sm"><button class="on">on</button><button>off</button></div>
+            </div>
+          </div>
+
+          <div class="section-label">history</div>
+          <div class="group">
+            <div class="srow">
+              <span><span class="k">blocks recorded</span></span>
+              <span class="val">41</span>
+            </div>
+            <div class="srow" style="border-bottom:0">
+              <span><span class="k">reset progress</span><span class="sub">clears level, best and history · tap again to confirm</span></span>
+              <button class="seg-sm" style="border-color:var(--hairline-strong)"><span style="display:inline-flex;align-items:center;height:36px;padding:0 14px;font-size:13px">reset</span></button>
+            </div>
+          </div>
+          <div class="section-label">about</div>
+          <div class="group" style="border-top:0">
+            <div class="arow"><span class="k">version</span><span class="v">1.0.0</span></div>
+            <div class="arow"><span class="k">protocol</span><span class="v">jaeggi et al. · adaptive dual n-back</span></div>
+            <div class="arow" style="border-bottom:0"><span class="k">stored</span><span class="v">this device only</span></div>
+          </div>
+        </div>
+
+        <p class="note" style="position:absolute; bottom:18px; left:200px; right:200px; border-top:1px solid var(--hairline); padding-top:10px;">changes save immediately · esc returns</p>
+      </div>
+    </figure>
+  </div>
+
+  <!-- ───────── mobile · light ───────── -->
+  <div class="row">
+    <figure class="cell">
+      <figcaption>home · mobile 390 — stats 40pt numeral, no key hints, start full-width</figcaption>
+      <div class="frame mobile light">
+        <div class="header"><span class="l">dual n-back</span><span class="quiet">settings</span></div>
+
+        <div class="stats">
+          <div class="stat"><div class="num">2</div><div class="label">level</div></div>
+          <div class="stat"><div class="num">12</div><div class="label">best</div></div>
+          <div class="stat"><div class="num">41</div><div class="label">blocks</div></div>
+        </div>
+
+        <div class="rule home-rule-1"></div>
+        <div class="trend">
+          <div class="trend-head">
+            <span class="micro">last 12 blocks</span>
+            <span class="delta">84 <em>↑</em></span>
+          </div>
+          <div class="bars" style="height:56px">
+            <div class="baseline" style="bottom:28px"></div>
+            <div class="bar" style="height:45%"></div>
+            <div class="bar" style="height:42%"></div>
+            <div class="bar" style="height:51%"></div>
+            <div class="bar low" style="height:33%"></div>
+            <div class="bar" style="height:54%"></div>
+            <div class="bar" style="height:57%"></div>
+            <div class="bar" style="height:40%"></div>
+            <div class="bar" style="height:56%"></div>
+            <div class="bar" style="height:59%"></div>
+            <div class="bar" style="height:50%"></div>
+            <div class="bar" style="height:63%"></div>
+            <div class="bar" style="height:60%"></div>
+          </div>
+        </div>
+
+        <div class="controls">
+          <div class="control-group" style="width:100%">
+            <span class="control-label">mode</span>
+            <div class="seg"><button class="on">dual</button><button>visual</button><button>audio</button></div>
+          </div>
+        </div>
+
+        <div class="start-row"><span class="btn-outline">start</span></div>
+
+        <div class="last-label">last blocks</div>
+        <div class="hist">
+          <div class="hist-head"><span>date</span><span>mode</span><span>level</span><span class="acc">acc</span></div>
+          <div class="hist-row"><span>11-13</span><span>dual</span><span>3 → 4</span><span class="acc">84%</span></div>
+          <div class="hist-row"><span>11-12</span><span>dual</span><span>3 → 3</span><span class="acc">71%</span></div>
+          <div class="hist-row"><span>11-11</span><span>visual</span><span>2 → 2</span><span class="acc">55%</span></div>
+        </div>
+      </div>
+    </figure>
+
+    <figure class="cell">
+      <figcaption>session · mobile 390 — tap rows ≥ 56pt · header settings</figcaption>
+      <div class="frame mobile light">
+        <div class="header"><span class="l">n-back · level 2</span><span style="display:flex;align-items:center;gap:16px"><span>trial 4/20</span><span class="quiet" style="color:var(--muted)">settings</span></span></div>
+
+        <div class="grid-wrap">
+          <div class="fixation"></div>
+          <div class="grid">
+            <div class="cellbox"></div><div class="cellbox"></div><div class="cellbox"></div>
+            <div class="cellbox"></div><div class="cellbox on"></div><div class="cellbox"></div>
+            <div class="cellbox"></div><div class="cellbox"></div><div class="cellbox"></div>
+          </div>
+        </div>
+
+        <div class="touch-cues">
+          <button class="touch-cue"><span>audio match</span><span class="tag">tap</span></button>
+          <button class="touch-cue pressed"><span>visual match</span><span class="tag">tapped</span></button>
+        </div>
+
+        <div class="rule" style="margin-top:12px"></div>
+        <div class="feedback">
+          <div class="marks"><span class="ok">audio ✓</span><span class="bad">visual ×</span></div>
+          <button class="abort">abort</button>
+        </div>
+      </div>
+    </figure>
+
+    <figure class="cell">
+      <figcaption>settings · mobile 390 — same groups, 36pt segment rows, full-width reset</figcaption>
+      <div class="frame mobile light">
+        <div class="header"><span class="l">settings</span><span class="quiet">done</span></div>
+
+        <div class="settings-body">
+          <div class="section-label">practice</div>
+          <div class="group">
+            <div class="srow">
+              <span><span class="k">rounds</span><span class="sub">scored trials · default 20</span></span>
+              <div class="seg-sm"><button>10</button><button class="on">20</button><button>30</button></div>
+            </div>
+            <div class="srow">
+              <span><span class="k">warmup</span><span class="sub">unscored first · default 5</span></span>
+              <div class="seg-sm"><button>off</button><button class="on">5</button></div>
+            </div>
+          </div>
+
+          <div class="section-label">experience</div>
+          <div class="group">
+            <div class="srow">
+              <span><span class="k">appearance</span></span>
+              <div class="seg-sm"><button>light</button><button>dark</button><button class="on">auto</button></div>
+            </div>
+            <div class="srow">
+              <span><span class="k">sound</span></span>
+              <div class="seg-sm"><button class="on">on</button><button>off</button></div>
+            </div>
+          </div>
+
+          <div class="section-label">history</div>
+          <div class="group">
+            <div class="srow">
+              <span><span class="k">blocks recorded</span></span>
+              <span class="val">41</span>
+            </div>
+          </div>
+          <div style="height:10px"></div>
+          <button class="destructive">reset progress<span class="sub">tap again to confirm</span></button>
+
+          <div class="section-label">about</div>
+          <div class="group" style="border-top:0">
+            <div class="arow"><span class="k">version</span><span class="v">1.0.0</span></div>
+            <div class="arow" style="border-bottom:0"><span class="k">protocol</span><span class="v">jaeggi et al.</span></div>
+          </div>
+        </div>
+
+        <div class="footnote">changes save immediately</div>
+      </div>
+    </figure>
+  </div>
+
+</div>
+</body>
+</html>

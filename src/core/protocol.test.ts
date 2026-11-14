@@ -8,7 +8,7 @@ import {
 
 const matchCount = (gen: ReturnType<typeof generate>, modality: 'visual' | 'audio') => {
   let n = 0;
-  for (let i = SCORED_START; i < TRIALS; i++) {
+  for (let i = gen.warmup; i < gen.total; i++) {
     const t = trialAt(gen, i);
     if (modality === 'visual' ? t.isMatchVisual : t.isMatchAudio) n++;
   }
@@ -41,13 +41,22 @@ describe('generation', () => {
     expect(same).toBeLessThan(TRIALS);
   });
 
-  it('targets 4..6 matches per stream over 20 scored trials (200 seeds)', () => {
+  // owner-approved re-derivation (2026-11-14): 25% nominal rate, ±1 tolerance, per length
+  it.each([
+    { warmup: 5, scored: 10 },
+    { warmup: 5, scored: 20 },
+    { warmup: 5, scored: 30 },
+    { warmup: 0, scored: 10 },
+    { warmup: 0, scored: 20 },
+    { warmup: 0, scored: 30 },
+  ])('hits the re-derived match target for warmup $warmup, scored $scored (200 seeds)', ({ warmup, scored }) => {
+    const target = Math.max(2, Math.floor(0.25 * scored + 0.5));
     for (let seed = 1; seed <= 200; seed++) {
-      const gen = generate(seed, 'dual', 2);
-      expect(matchCount(gen, 'visual')).toBeGreaterThanOrEqual(4);
-      expect(matchCount(gen, 'visual')).toBeLessThanOrEqual(6);
-      expect(matchCount(gen, 'audio')).toBeGreaterThanOrEqual(4);
-      expect(matchCount(gen, 'audio')).toBeLessThanOrEqual(6);
+      const gen = generate(seed, 'dual', 2, { warmup, scored });
+      expect(matchCount(gen, 'visual')).toBeGreaterThanOrEqual(target - 1);
+      expect(matchCount(gen, 'visual')).toBeLessThanOrEqual(target + 1);
+      expect(matchCount(gen, 'audio')).toBeGreaterThanOrEqual(target - 1);
+      expect(matchCount(gen, 'audio')).toBeLessThanOrEqual(target + 1);
     }
   });
 
@@ -105,6 +114,20 @@ describe('scoring', () => {
     for (let i = SCORED_START; i < TRIALS; i++) scoreTrial(s, i, { audio: true, visual: true });
     const r = finalize(s);
     expect(adapt(r.visual!.accuracy, r.audio!.accuracy, 'dual')).toBe('down');
+  });
+
+  it('flags no warmup trials when warmup is 0', () => {
+    const gen = generate(7, 'dual', 2, { warmup: 0 });
+    for (let i = 0; i < gen.total; i++) expect(trialAt(gen, i).warmup).toBe(false);
+  });
+
+  it('accuracy divides by the configured scored length (10)', () => {
+    const s = newSession('visual', 2, 55, { scored: 10 });
+    for (let i = s.gen.warmup; i < s.gen.total; i++) {
+      scoreTrial(s, i, { visual: false });
+    }
+    const r = finalize(s);
+    expect(r.visual!.hits + r.visual!.misses + r.visual!.fa + r.visual!.cr).toBe(10);
   });
 
   it('sums hits+misses+fa+cr to 20 per modality', () => {

@@ -1,7 +1,7 @@
 // summary — block result. Hero numerals (oversized = the reward is information),
 // level line (up/held/down), per-modality rows, again/home. Saves happen here and nowhere else.
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { FONTS, TYPE, type Tokens } from '../theme/tokens';
 import { Column, Header, Hairline, OutlineButton, GUTTER } from '../components/primitives';
 import type { Finalized, Mode } from '../core/protocol';
@@ -18,6 +18,10 @@ export function SummaryScreen({
   onAgain: () => void;
   onHome: () => void;
 }) {
+  const { width } = useWindowDimensions();
+  const narrow = width <= 480;
+  const numeral = narrow ? 40 : TYPE.numeral;
+
   const pct = (x: number) => `${Math.round(x * 100)}%`;
   const v = result.visual?.accuracy;
   const a = result.audio?.accuracy;
@@ -44,7 +48,7 @@ export function SummaryScreen({
             const acc = unit === 'visual' ? v : a;
             return (
               <View key={unit}>
-                <Text style={[styles.numeral, { color: tokens.text, fontVariant: ['tabular-nums'] }]}>
+                <Text style={[styles.numeral, { color: tokens.text, fontVariant: ['tabular-nums'] }, { fontSize: numeral, lineHeight: numeral }]}>
                   {acc != null ? Math.round(acc * 100) : '–'}
                   <Text style={styles.pct}>%</Text>
                 </Text>

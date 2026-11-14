@@ -3,10 +3,14 @@
 // Port of the frozen Defold attempt's modules/core.lua (same LCG constants and
 // the same generation order, so seeded blocks are reproducible identically).
 
-export const TRIALS = 25;
 export const WARMUP = 5;
+export const SCORED_COUNT = 20;
 export const SCORED_START = WARMUP;
-export const SCORED_COUNT = TRIALS - SCORED_START;
+export const TRIALS = WARMUP + SCORED_COUNT;
+// Protocol-touching, owner-approved 2026-11-14: rounds 10/20/30, warmup 0/5.
+// Default config (warmup 5, scored 20) reproduces V1 exactly.
+export interface SessionLength { warmup: number; scored: number }
+export const DEFAULT_LENGTH: SessionLength = { warmup: WARMUP, scored: SCORED_COUNT };
 export const LETTERS = ['C', 'H', 'K', 'L', 'Q', 'R', 'S', 'T'] as const;
 export type Mode = 'dual' | 'visual' | 'audio';
 export type Letter = (typeof LETTERS)[number];
@@ -25,15 +29,18 @@ export interface Generated {
   mode: Mode;
   level: number;
   seed: number;
+  warmup: number;
+  scored: number;
+  total: number;
   visual: Stream;
   audio: Stream;
 }
 
-// K match positions chosen from the scored region (index >= max(5, level)),
+// K match positions chosen from the scored region (index >= max(warmup, level)),
 // drawn with a dedicated rng so the two streams stay reproducible.
-function pickMatches(dRng: Rng, fromIndex: number, targetCount: number): Set<number> {
+function pickMatches(dRng: Rng, fromIndex: number, targetCount: number, total: number): Set<number> {
   const candidates: number[] = [];
-  for (let i = fromIndex; i < TRIALS; i++) candidates.push(i);
+  for (let i = fromIndex; i < total; i++) candidates.push(i);
   const kMax = Math.min(targetCount, candidates.length);
   for (let k = 0; k < kMax; k++) {
     const j = k + rngInt(dRng, candidates.length - k) - 1;
@@ -44,14 +51,18 @@ function pickMatches(dRng: Rng, fromIndex: number, targetCount: number): Set<num
 
 const MAX_REDRAWS = 8;
 
-function buildStream(kind: 'visual' | 'audio', seed: number, level: number, dRng: Rng): Stream {
+function buildStream(
+  kind: 'visual' | 'audio', seed: number, level: number, dRng: Rng, length: SessionLength,
+): Stream {
+  const total = length.warmup + length.scored;
   const domain = kind === 'visual' ? 9 : LETTERS.length;
-  const target = Math.min(Math.max(Math.floor(0.25 * SCORED_COUNT + 0.5), 4), 6);
-  const chosen = pickMatches(dRng, Math.max(SCORED_START, level), target);
+  // 25% nominal match rate, re-derived per scored length; identical to V1 at 20 (5 matches)
+  const target = Math.max(2, Math.floor(0.25 * length.scored + 0.5));
+  const chosen = pickMatches(dRng, Math.max(length.warmup, level), target, total);
   const rng: Rng = { state: offset(seed) };
   const symbols: number[] = [];
   let forced = 0;
-  for (let i = 0; i < TRIALS; i++) {
+  for (let i = 0; i < total; i++) {
     let sym: number | undefined;
     if (chosen.has(i) && i - level >= 0) {
       sym = symbols[i - level]; // designation overrides the draw
@@ -67,11 +78,16 @@ function buildStream(kind: 'visual' | 'audio', seed: number, level: number, dRng
   return { symbols, domain, forced };
 }
 
-export function generate(seed: number, mode: Mode, level = 2): Generated {
+export function generate(
+  seed: number, mode: Mode, level = 2, length: Partial<SessionLength> = {},
+): Generated {
+  const warmup = length.warmup ?? DEFAULT_LENGTH.warmup;
+  const scored = length.scored ?? DEFAULT_LENGTH.scored;
+  const cfg: SessionLength = { warmup, scored };
   const dRng: Rng = { state: offset(seed + 0x5bd1e995) };
-  const visual = buildStream('visual', seed, level, dRng);
-  const audio = buildStream('audio', offset(seed + 0x9e3779b9), level, dRng);
-  return { mode, level, seed, visual, audio };
+  const visual = buildStream('visual', seed, level, dRng, cfg);
+  const audio = buildStream('audio', offset(seed + 0x9e3779b9), level, dRng, cfg);
+  return { mode, level, seed, warmup, scored, total: warmup + scored, visual, audio };
 }
 
 export interface Trial {
@@ -93,7 +109,7 @@ export function trialAt(gen: Generated, index: number): Trial {
     audio: LETTERS[gen.audio.symbols[index] - 1],
     isMatchVisual: isV,
     isMatchAudio: isA,
-    warmup: index < WARMUP,
+    warmup: index < gen.warmup,
   };
 }
 
@@ -107,9 +123,11 @@ export interface SessionState {
   aborted: boolean;
 }
 
-export function newSession(mode: Mode, level: number, seed?: number): SessionState {
+export function newSession(
+  mode: Mode, level: number, seed?: number, length: Partial<SessionLength> = {},
+): SessionState {
   const s = seed ?? Math.floor(Date.now() / 1000 + Math.random() * 1000);
-  return { mode, level, seed: s, gen: generate(s, mode, level), pressed: new Map(), aborted: false };
+  return { mode, level, seed: s, gen: generate(s, mode, level, length), pressed: new Map(), aborted: false };
 }
 
 export function scoreTrial(state: SessionState, index: number, pressed: Partial<Press>): void {
@@ -138,7 +156,7 @@ export function finalize(state: SessionState): Finalized {
     const judged = state.mode === 'dual' || state.mode === m;
     if (!judged) continue;
     let hits = 0, misses = 0, fa = 0, cr = 0;
-    for (let i = SCORED_START; i < TRIALS; i++) {
+    for (let i = state.gen.warmup; i < state.gen.total; i++) {
       const match = isMatch(state.gen, m, i);
       const p = state.pressed.get(i)?.[m] ?? false;
       if (match && p) hits += 1;
@@ -146,7 +164,7 @@ export function finalize(state: SessionState): Finalized {
       else if (p) fa += 1;
       else cr += 1;
     }
-    result[m] = { hits, misses, fa, cr, accuracy: (hits + cr) / SCORED_COUNT };
+    result[m] = { hits, misses, fa, cr, accuracy: (hits + cr) / state.gen.scored };
     combinedSum += result[m]!.accuracy;
     combinedCount += 1;
   }

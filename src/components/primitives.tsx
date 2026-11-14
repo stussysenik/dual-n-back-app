@@ -21,12 +21,12 @@ export function Column({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function Header({ tokens, left, right }: { tokens: Tokens; left?: string; right?: string }) {
+export function Header({ tokens, left, right }: { tokens: Tokens; left?: string; right?: React.ReactNode }) {
   return (
     <>
       <View style={styles.header}>
         <Text style={[styles.micro, { color: tokens.textMuted, letterSpacing: 1.3 }]}>{left ?? ''}</Text>
-        {right != null && <Text style={[styles.label, { color: tokens.textMuted }]}>{right}</Text>}
+        {right != null && <View>{right}</View>}
       </View>
       <Hairline tokens={tokens} />
     </>
@@ -45,7 +45,7 @@ export function OutlineButton({
   title: string;
   kbd?: string;
   onPress: () => void;
-  width?: number;
+  width?: number | '100%';
 }) {
   return (
     <Pressable
@@ -62,6 +62,31 @@ export function OutlineButton({
   );
 }
 
+// quiet header control — settings/done. Text-only, ≥ 44pt target, muted; never icon-only.
+export function QuietButton({
+  tokens, label, kbd, onPress,
+}: {
+  tokens: Tokens;
+  label: string;
+  kbd?: string;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+      style={styles.quiet}
+    >
+      <Text style={[styles.quietText, { color: tokens.textMuted }]}>
+        {label}
+        {kbd ? <Text style={{ color: tokens.hairlineStrong }}>{` ${kbd}`}</Text> : null}
+      </Text>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
   header: {
     height: 52,
@@ -70,7 +95,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   micro: { fontSize: TYPE.micro, fontFamily: FONTS.medium },
-  label: { fontSize: TYPE.label, fontFamily: FONTS.regular },
   body: { fontSize: TYPE.body, fontFamily: FONTS.regular },
   outline: {
     height: 44,
@@ -81,4 +105,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 22,
   },
+  quiet: { height: 44, justifyContent: 'center', paddingHorizontal: 4 },
+  quietText: { fontSize: TYPE.label, fontFamily: FONTS.regular },
 });
