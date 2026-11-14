@@ -36,3 +36,17 @@ Attempt #1 (Defold desktop) lives in `../dual-n-back/JOURNAL.md`, frozen 2026-11
   2. Recreate or transfer the repo to the GitHub identity the Vercel scope already trusts (slower; changes ownership — not done without explicit yes).
 - Working production path at this entry remains `vercel deploy --prod` from this repo (this is how `iifv9rjp4` was built and how the public alias serves). The canonical alias https://dual-n-back-app.vercel.app → HTTP 200, title `dual n-back`.
 - Journal-gate note: this entry exists because the deploy failed — the failure is part of the record, not a hurdle to step over in silence.
+
+## 2026-11-14 — flaws & settings mock built, awaiting review
+
+- Owner asked: "create the mockup" after a session enumerating the app's flaws (no settings page, invisible progress, de-emphasised pressed state, unverified mobile). Mock only; no production code written. Lives at `docs/mocks/2026-11-14-flaws-settings/` — `mock.html` + `shot.png` + `design.md`. Undo = delete the folder. Throwaway; never imported.
+- Frames (12): home / session / settings × light+dark (960×640) and mobile ×3 at 390×844 (home, session, settings; light only). Rendered via system Chrome (`playwright screenshot --channel chrome`, full-page); chromium channel was not installed, system Chrome was used instead — note for future mocks.
+- Proposed, all flagged in `design.md`: settings screen (grouped list, `practice` / `experience` / `history` / `about`; reset progress isolated, two-step, ink not red); accuracy trend strip on home (last 12 blocks, 50 baseline dashed, below-line bars in hairlineStrong); appearance moved off home into settings (`b` shortcut retained); pressed session cue fills inverse (was opacity 0.55); mobile frames with full-width ≥ 52pt tap cues and no keyboard hints.
+- Three changes touch the normative protocol or the storage schema and need the owner's explicit yes: `rounds` 10/20/30 (protocol), `warmup` off (protocol), `auto` appearance (schema v2, additive). `sound` on/off is new behavior, also part of the yes. Trend strip needs no schema change.
+- Awaiting the owner's yes against `shot.png`. No production code, no commit of the mock until the verdict.
+
+## 2026-11-14 — two-repo story written into README; description verified
+
+- Owner asked: "create both git repos for both ... make sure the description is in the right ... explain it in the readme — this was confusing." This repo's description was already the owner-approved line (what it is + production URL) — verified via `gh repo view`, left unchanged. Homepage stays https://dual-n-back-app.vercel.app.
+- README.md gained "the two repos": this repo = the live app (Expo web + iOS, Vercel); `dual-n-back` = attempt #1 (Defold), frozen 2026-11-14, the record not the product. Mirrored in the frozen repo's README.
+- Sibling repo stussysenik/dual-n-back created private with description + homepage pointing here (owner's yes, 2026-11-14). This repo pushed the same day: README + this entry only — the flaws-settings mock and the pre-existing `.vercel` .gitignore line stay uncommitted until the pixels-gate verdict.
